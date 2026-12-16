@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131b">
+  <title>Web Portal</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="logo">W</span><div><strong>Web Portal</strong><small>Version 1.0</small></div></div>
+    <span class="status">● READY</span>
+  </header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">YOUR WEB WORKSPACE</p>
+      <h1>Where would you<br>like to go?</h1>
+      <p class="muted">Enter an approved HTTPS website address below.</p>
+    </section>
+    <form id="nav">
+      <label for="address">WEBSITE ADDRESS</label>
+      <div class="address-wrap">
+        <span>⌕</span>
+        <input id="address" type="url" placeholder="https://example.com" autocomplete="url" required>
+        <button type="submit">GO <span>↗</span></button>
+      </div>
+    </form>
+    <div class="quick">
+      <p class="eyebrow">QUICK ACCESS</p>
+      <button class="shortcut" data-url="https://example.com"><span class="tile">E</span><span><b>Example</b><small>example.com</small></span><span class="arrow">↗</span></button>
+    </div>
+    <section id="result" class="result" hidden>
+      <div class="result-head"><b id="page-title">Page</b><button id="close" type="button">CLOSE</button></div>
+      <iframe id="page" title="Website preview" sandbox="allow-forms allow-scripts allow-same-origin"></iframe>
+    </section>
+    <p id="message" class="message" role="status">This starter is limited to example.com until you configure an approved domain.</p>
+  </main>
+  <footer>WEB PORTAL <span>•</span> PRIVATE DEMO</footer>
+  <script src="app.js"></script>
+</body>
+</html>

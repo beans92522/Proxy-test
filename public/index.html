@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b3a">
+<title>Pong Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --table: #0f3b3a;
+    --line: #e9f2ec;
+    --ball: #ff9f1c;
+    --you: #ffd23f;
+    --them: #ff6b6b;
+    --ink: #f4fbf6;
+    --panel: #14504d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--table); color: var(--ink);
+    font-family: 'Rubik', system-ui, sans-serif;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  /* Score bar */
+  #hud {
+    position: fixed; top: env(safe-area-inset-top, 0); left: 0; right: 0;
+    display: none; justify-content: center; gap: 14px; align-items: baseline;
+    padding: 10px; pointer-events: none; font-weight: 900; font-size: 28px;
+  }
+  #hud .you { color: var(--you); }
+  #hud .them { color: var(--them); }
+  #hud .dash { opacity: .4; }
+  #hud small { font-size: 13px; font-weight: 500; opacity: .75; }
+
+  /* Big center message (countdown etc.) */
+  #big {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    font-size: min(30vw, 200px); font-weight: 900; color: var(--ball);
+    pointer-events: none; text-shadow: 0 6px 0 rgba(0,0,0,.25);
+  }
+
+  /* Menu / overlay panels */
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: rgba(8, 36, 35, .92);
+  }
+  .overlay.hidden { display: none; }
+  .card { width: min(420px, 100%); text-align: center; }
+  h1 { font-size: clamp(44px, 12vw, 72px); font-weight: 900; margin: 0 0 6px; letter-spacing: -2px; line-height: 1; }
+  h1 .dot { color: var(--ball); }
+  p.sub { margin: 0 0 26px; opacity: .8; font-size: 17px; }
+  button, .btn {
+    display: block; width: 100%; padding: 16px; margin: 10px 0;
+    font: 700 18px 'Rubik', system-ui, sans-serif; color: var(--table);
+    background: var(--you); border: 0; border-radius: 14px; cursor: pointer;
+    box-shadow: 0 5px 0 #b8941f; transition: transform .05s, box-shadow .05s;
+  }
+  button:active { transform: translateY(4px); box-shadow: 0 1px 0 #b8941f; }
+  button.alt { background: var(--panel); color: var(--ink); box-shadow: 0 5px 0 #0a2c2b; }
+  button.alt:active { box-shadow: 0 1px 0 #0a2c2b; }
+  .join { display: flex; gap: 10px; margin-top: 16px; }
+  .join input {
+    flex: 1; min-width: 0; padding: 14px; font: 700 20px 'Rubik', sans-serif; text-align: center;
+    text-transform: uppercase; letter-spacing: 6px; color: var(--ink);
+    background: transparent; border: 2px solid var(--panel); border-radius: 14px; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  .join input:focus { border-color: var(--you); }
+  .join button { width: auto; margin: 0; padding: 14px 22px; }
+  .code { font-size: 54px; font-weight: 900; letter-spacing: 10px; color: var(--ball); margin: 8px 0 18px; }
+  .msg { min-height: 22px; color: var(--them); font-weight: 500; margin-top: 12px; }
+  .hint { opacity: .7; font-size: 15px; margin: 4px 0 0; }
+  .result { font-size: 44px; font-weight: 900; margin: 0 0 18px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span class="you" id="s-you">0</span><span class="dash">–</span><span class="them" id="s-them">0</span></div>
+<div id="big"></div>
+
+<!-- Menu -->
+<div class="overlay" id="menu">
+  <div class="card">
+    <h1>Pong<span class="dot">.</span></h1>
+    <p class="sub">Two players, one ball. Drag your finger to move your paddle.</p>
+    <button id="quick">Find a match</button>
+    <button class="alt" id="create">Play a friend</button>
+    <div class="join">
+      <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <button class="alt" id="join">Join</button>
+    </div>
+    <div class="msg" id="menu-msg"></div>
+  </div>
+</div>
+
+<!-- Waiting -->
+<div class="overlay hidden" id="waiting">
+  <div class="card">
+    <p class="sub" id="wait-title">Waiting for an opponent…</p>
+    <div id="invite">
+      <div class="code" id="room-code">----</div>
+      <button id="share">Share invite link</button>
+      <p class="hint">Or have your friend enter the code.</p>
+    </div>
+    <button class="alt" id="cancel">Cancel</button>
+  </div>
+</div>
+
+<!-- Game over / opponent left -->
+<div class="overlay hidden" id="end">
+  <div class="card">
+    <div class="result" id="result"></div>
+    <button id="rematch">Play again</button>
+    <button class="alt" id="menu-btn">Back to menu</button>
+    <p class="hint" id="end-hint"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 800, H = 500, PADDLE_W = 12, PADDLE_H = 90, PADDLE_INSET = 20, BALL_R = 8;
+  const COLORS = { table: '#0f3b3a', line: '#e9f2ec', ball: '#ff9f1c', you: '#ffd23f', them: '#ff6b6b' };
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('c'), ctx = canvas.getContext('2d');
+  const screens = { menu: $('menu'), waiting: $('waiting'), end: $('end') };
+
+  let ws = null, side = 0, inGame = false, lastSent = 0, lastY = -1;
+  let state = { b: [W / 2, H / 2], p: [H / 2, H / 2], sc: [0, 0], st: 'count', cd: 0, w: -1 };
+  let dpr = 1, vw = 0, vh = 0, portrait = false, scale = 1, ox = 0, oy = 0;
+
+  // ---------- Screens ----------
+  function show(name) {
+    for (const k in screens) screens[k].classList.toggle('hidden', k !== name);
+    $('hud').style.display = name === null ? 'flex' : 'none';
+  }
+  function showGame() {
+    for (const k in screens) screens[k].classList.add('hidden');
+    $('hud').style.display = 'flex';
+  }
+
+  // ---------- Networking ----------
+  function connect(then) {
+    if (ws && ws.readyState === 1) return then();
+    if (ws && ws.readyState === 0) { ws.addEventListener('open', then, { once: true }); return; }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.addEventListener('open', then, { once: true });
+    ws.addEventListener('message', onMessage);
+    ws.addEventListener('close', () => {
+      if (screens.menu.classList.contains('hidden')) {
+        inGame = false;
+        $('menu-msg').textContent = 'Connection lost. Try again.';
+        show('menu');
+      }
+    });
+    ws.addEventListener('error', () => { $('menu-msg').textContent = 'Could not reach the server. Try again in a moment.'; });
+  }
+  function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  function onMessage(ev) {
+    const m = JSON.parse(ev.data);
+    switch (m.t) {
+      case 's': state = m; updateHud(); break;
+      case 'wait':
+        $('invite').style.display = m.quick ? 'none' : 'block';
+        $('wait-title').textContent = m.quick ? 'Looking for an opponent…' : 'Waiting for your friend…';
+        $('room-code').textContent = m.code;
+        roomCode = m.code;
+        show('waiting');
+        break;
+      case 'start':
+        side = m.side; inGame = true; lastY = -1;
+        $('s-you').style.color = ''; // keep CSS colours
+        showGame(); resize();
+        break;
+      case 'left':
+        inGame = false;
+        $('result').textContent = 'Opponent left';
+        $('rematch').style.display = 'none';
+        $('end-hint').textContent = '';
+        show('end');
+        break;
+      case 'rematch_asked': $('end-hint').textContent = 'Your opponent wants a rematch.'; break;
+      case 'error': $('menu-msg').textContent = m.msg; show('menu'); break;
+    }
+  }
+
+  let roomCode = '';
+
+  function updateHud() {
+    $('s-you').textContent = state.sc[side];
+    $('s-them').textContent = state.sc[1 - side];
+    const big = $('big');
+    if (state.st === 'count') { big.style.display = 'flex'; big.textContent = state.cd > 0 ? state.cd : ''; }
+    else big.style.display = 'none';
+    if (state.st === 'over' && inGame) {
+      inGame = false;
+      const won = state.w === side;
+      $('result').textContent = won ? 'You win!' : 'You lose';
+      $('result').style.color = won ? COLORS.you : COLORS.them;
+      $('rematch').style.display = 'block';
+      $('rematch').disabled = false;
+      $('rematch').textContent = 'Play again';
+      $('end-hint').textContent = '';
+      setTimeout(() => show('end'), 600);
+    }
+  }
+
+  // ---------- Menu buttons ----------
+  $('quick').onclick = () => { $('menu-msg').textContent = ''; connect(() => send({ t: 'quick' })); };
+  $('create').onclick = () => { $('menu-msg').textContent = ''; connect(() => send({ t: 'create' })); };
+  $('join').onclick = joinFromInput;
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinFromInput(); });
+  function joinFromInput() {
+    const code = $('code').value.trim();
+    if (code.length < 4) { $('menu-msg').textContent = 'Enter the 4-letter code.'; return; }
+    $('menu-msg').textContent = '';
+    connect(() => send({ t: 'join', code }));
+  }
+  $('cancel').onclick = () => { send({ t: 'leave' }); show('menu'); history.replaceState(null, '', location.pathname); };
+  $('menu-btn').onclick = () => { send({ t: 'leave' }); inGame = false; show('menu'); };
+  $('rematch').onclick = () => {
+    send({ t: 'rematch' });
+    $('rematch').disabled = true; $('rematch').textContent = 'Waiting for opponent…';
+  };
+  $('share').onclick = async () => {
+    const url = `${location.origin}/?room=${roomCode}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Pong', text: 'Play Pong with me!', url });
+      else { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; setTimeout(() => $('share').textContent = 'Share invite link', 1500); }
+    } catch (_) {}
+  };
+
+  // Auto-join from invite link: /?room=ABCD
+  const params = new URLSearchParams(location.search);
+  if (params.get('room')) {
+    $('code').value = params.get('room').toUpperCase().slice(0, 4);
+    history.replaceState(null, '', location.pathname);
+    $('menu-msg').style.color = '#f4fbf6';
+    $('menu-msg').textContent = 'Joining your friend…';
+    setTimeout(joinFromInput, 100);
+  }
+
+  // ---------- Rendering ----------
+  // On a portrait phone the court is rotated so your paddle sits at the bottom.
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    vw = window.innerWidth; vh = window.innerHeight;
+    canvas.width = vw * dpr; canvas.height = vh * dpr;
+    portrait = vh > vw;
+    const topPad = 56; // room for score bar
+    if (portrait) {
+      scale = Math.min(vw / H, (vh - topPad) / W);
+      ox = (vw - H * scale) / 2; oy = topPad + (vh - topPad - W * scale) / 2;
+    } else {
+      scale = Math.min(vw / W, (vh - topPad) / H);
+      ox = (vw - W * scale) / 2; oy = topPad + (vh - topPad - H * scale) / 2;
+    }
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 100));
+  resize();
+
+  function applyTransform() {
+    const s = scale * dpr, x = ox * dpr, y = oy * dpr;
+    if (!portrait) ctx.setTransform(s, 0, 0, s, x, y);
+    else if (side === 0) ctx.setTransform(0, -s, s, 0, x, y + W * s);
+    else ctx.setTransform(0, s, -s, 0, x + H * s, y);
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = COLORS.table;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    applyTransform();
+
+    // Court
+    ctx.fillStyle = '#134744';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = COLORS.line; ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+    ctx.globalAlpha = 0.55; ctx.lineWidth = 3; ctx.setLineDash([16, 14]);
+    ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+    // Paddles (yours is yellow, opponent's is coral)
+    const pad = (idx, x) => {
+      ctx.fillStyle = idx === side ? COLORS.you : COLORS.them;
+      const y = state.p[idx] - PADDLE_H / 2;
+      ctx.beginPath(); ctx.roundRect(x, y, PADDLE_W, PADDLE_H, 6); ctx.fill();
+    };
+    pad(0, PADDLE_INSET);
+    pad(1, W - PADDLE_INSET - PADDLE_W);
+
+    // Ball
+    ctx.fillStyle = COLORS.ball;
+    ctx.beginPath(); ctx.arc(state.b[0], state.b[1], BALL_R, 0, Math.PI * 2); ctx.fill();
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // ---------- Input (touch, mouse, pen) ----------
+  
+  function pointerToLogicalY(e) {
+    if (!portrait) return (e.clientY - oy) / scale;
+    const a = (e.clientX - ox) / scale;
+    return side === 0 ? a : H - a;
+  }
+  function onPointer(e) {
+    if (!inGame) return;
+    e.preventDefault();
+    const y = Math.max(0, Math.min(H, pointerToLogicalY(e)));
+    const now = performance.now();
+    if (now - lastSent > 12 && Math.abs(y - lastY) > 0.5) {
+      send({ t: 'move', y }); lastSent = now; lastY = y;
+    }
+  }
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); onPointer(e); });
+  canvas.addEventListener('pointermove', onPointer);
+  // Keyboard (desktop testing): arrow keys / W,S
+  const keys = {};
+  window.addEventListener('keydown', (e) => { keys[e.key] = true; });
+  window.addEventListener('keyup', (e) => { keys[e.key] = false; });
+  setInterval(() => {
+    if (!inGame) return;
+    const up = keys.ArrowUp || keys.w, down = keys.ArrowDown || keys.s;
+    if (up || down) {
+      const cur = lastY >= 0 ? lastY : state.p[side];
+      const y = Math.max(0, Math.min(H, cur + (down ? 14 : -14)));
+      lastY = y; send({ t: 'move', y });
+    }
+  }, 16);
+
+  // Block pull-to-refresh / pinch zoom gestures
+  document.addEventListener('touchmove', (e) => { if (inGame) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+})();
+</script>
+</body>
+</html>

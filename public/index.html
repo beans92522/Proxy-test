@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f3b3a">
+<title>Pong Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="/game.js"></script>
+<style>
+  :root {
+    --table: #0f3b3a;
+    --line: #e9f2ec;
+    --ball: #ff9f1c;
+    --you: #ffd23f;
+    --them: #ff6b6b;
+    --ink: #f4fbf6;
+    --panel: #14504d;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--table); color: var(--ink);
+    font-family: 'Rubik', system-ui, sans-serif;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+
+  #hud {
+    position: fixed; top: env(safe-area-inset-top, 0); left: 0; right: 0;
+    display: none; justify-content: center; gap: 14px; align-items: baseline;
+    padding: 10px; pointer-events: none; font-weight: 900; font-size: 28px;
+  }
+  #hud .you { color: var(--you); }
+  #hud .them { color: var(--them); }
+  #hud .dash { opacity: .4; }
+
+  /* Top-right admin code box */
+  #admin-box {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 12px);
+    right: 12px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  #admin-code {
+    width: 112px;
+    padding: 7px 10px;
+    font: 700 13px 'Rubik', system-ui, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 2px;
+    color: var(--ink);
+    background: rgba(20, 80, 77, 0.92);
+    border: 2px solid var(--panel);
+    border-radius: 10px;
+    outline: none;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  #admin-code:focus { border-color: var(--you); }
+  #admin-code.active { border-color: var(--ball); color: var(--you); }
+  #admin-status {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    color: var(--ball);
+    text-shadow: 0 2px 4px rgba(0,0,0,.45);
+    min-height: 14px;
+  }
+
+  /* Bottom-center hack trigger button during gameplay */
+  #hack-btn {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: none;
+    width: auto;
+    margin: 0;
+    padding: 10px 20px;
+    font-size: 14px;
+    border-radius: 999px;
+    background: var(--ball);
+    color: var(--table);
+    box-shadow: 0 4px 0 #b36b09;
+  }
+  #hack-btn:active {
+    transform: translateX(-50%) translateY(3px);
+    box-shadow: 0 1px 0 #b36b09;
+  }
+
+  /* Hacking menu modal */
+  #hack-menu {
+    z-index: 40;
+  }
+  .hack-card {
+    background: var(--panel);
+    border: 2px solid var(--ball);
+    border-radius: 18px;
+    padding: 22px;
+    width: min(360px, 100%);
+    text-align: center;
+    box-shadow: 0 10px 28px rgba(0,0,0,.45);
+  }
+  .toggle-btn {
+    background: var(--table);
+    color: var(--them);
+    border: 2px solid var(--them);
+    box-shadow: 0 4px 0 #082423;
+  }
+  .toggle-btn.on {
+    background: var(--you);
+    color: var(--table);
+    border-color: var(--you);
+    box-shadow: 0 4px 0 #b8941f;
+  }
+
+  #big {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    font-size: min(30vw, 200px); font-weight: 900; color: var(--ball);
+    pointer-events: none; text-shadow: 0 6px 0 rgba(0,0,0,.25);
+  }
+
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding: 20px; background: rgba(8, 36, 35, .92); z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .card { width: min(420px, 100%); text-align: center; max-height: 92vh; overflow-y: auto; }
+  h1 { font-size: clamp(44px, 12vw, 72px); font-weight: 900; margin: 0 0 6px; letter-spacing: -2px; line-height: 1; }
+  h1 .dot { color: var(--ball); }
+  h2 { font-size: 28px; font-weight: 900; margin: 0 0 12px; color: var(--ball); }
+  p.sub { margin: 0 0 20px; opacity: .8; font-size: 16px; }
+  button, .btn {
+    display: block; width: 100%; padding: 14px; margin: 8px 0;
+    font: 700 17px 'Rubik', system-ui, sans-serif; color: var(--table);
+    background: var(--you); border: 0; border-radius: 14px; cursor: pointer;
+    box-shadow: 0 5px 0 #b8941f; transition: transform .05s, box-shadow .05s;
+  }
+  button:active { transform: translateY(4px); box-shadow: 0 1px 0 #b8941f; }
+  button.alt { background: var(--panel); color: var(--ink); box-shadow: 0 5px 0 #0a2c2b; }
+  button.alt:active { box-shadow: 0 1px 0 #0a2c2b; }
+  .join { display: flex; gap: 10px; margin-top: 12px; }
+  .join input, .tag-input {
+    flex: 1; min-width: 0; padding: 12px; font: 700 19px 'Rubik', sans-serif; text-align: center;
+    text-transform: uppercase; letter-spacing: 5px; color: var(--ink);
+    background: transparent; border: 2px solid var(--panel); border-radius: 14px; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  .join input:focus, .tag-input:focus { border-color: var(--you); }
+  .join button { width: auto; margin: 0; padding: 12px 20px; }
+  .code { font-size: 54px; font-weight: 900; letter-spacing: 10px; color: var(--ball); margin: 8px 0 18px; }
+  .msg { min-height: 20px; color: var(--them); font-weight: 500; margin-top: 8px; font-size: 14px; }
+  .hint { opacity: .7; font-size: 14px; margin: 4px 0 0; }
+  .result { font-size: 44px; font-weight: 900; margin: 0 0 14px; }
+
+  .lb-list {
+    list-style: none; padding: 0; margin: 12px 0 16px;
+    background: rgba(15, 59, 58, 0.7); border-radius: 14px; border: 2px solid var(--panel);
+  }
+  .lb-list li {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); font-weight: 700;
+  }
+  .lb-list li:last-child { border-bottom: 0; }
+  .lb-rank { color: var(--ball); width: 28px; text-align: left; }
+  .lb-name { letter-spacing: 3px; flex: 1; text-align: left; }
+  .lb-wins { color: var(--you); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><span class="you" id="s-you">0</span><span class="dash">–</span><span class="them" id="s-them">0</span></div>
+<div id="big"></div>
+
+<!-- Top-Right Admin Code Input -->
+<div id="admin-box">
+  <input id="admin-code" maxlength="12" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  <div id="admin-status"></div>
+</div>
+
+<!-- Middle-Bottom Hack Menu Button (visible in-game when admin is active) -->
+<button id="hack-btn" type="button">Hack Menu</button>
+
+<!-- Hacking Menu -->
+<div class="overlay hidden" id="hack-menu">
+  <div class="hack-card">
+    <h2>Hack Menu</h2>
+    <p class="sub" style="margin-bottom:14px;">Toggle paddle assistance during match.</p>
+    <button id="autotrack-toggle" class="toggle-btn" type="button">Auto Tracking: OFF</button>
+    <button class="alt" id="hack-close" type="button" style="margin-top:12px;">Close</button>
+  </div>
+</div>
+
+<!-- Menu -->
+<div class="overlay" id="menu">
+  <div class="card">
+    <h1>Pong<span class="dot">.</span></h1>
+    <p class="sub">Drag to move your paddle. First to 7 wins.</p>
+    <button id="quick">Find a match</button>
+    <button class="alt" id="bot-open">Play vs Bot</button>
+    <button class="alt" id="create">Play a friend</button>
+    <button class="alt" id="lb-open">Leaderboard</button>
+    <div class="join">
+      <input id="code" maxlength="4" placeholder="CODE" autocomplete="off" autocapitalize="characters">
+      <button class="alt" id="join">Join</button>
+    </div>
+    <div class="msg" id="menu-msg"></div>
+  </div>
+</div>
+
+<!-- Bot Difficulty -->
+<div class="overlay hidden" id="bot-menu">
+  <div class="card">
+    <h2>Select Bot</h2>
+    <p class="sub">Runs locally on your device — zero lag.</p>
+    <button class="alt" data-diff="easy">Easy Bot</button>
+    <button data-diff="medium">Medium Bot</button>
+    <button class="alt" data-diff="hard">Hard Bot</button>
+    <button class="alt" id="bot-back" style="margin-top:16px">Back</button>
+  </div>
+</div>
+
+<!-- Leaderboard -->
+<div class="overlay hidden" id="lb-menu">
+  <div class="card">
+    <h2>Top Players</h2>
+    <ul class="lb-list" id="lb-list"><li><span class="hint">Loading...</span></li></ul>
+    <button class="alt" id="lb-back">Back</button>
+  </div>
+</div>
+
+<!-- Waiting -->
+<div class="overlay hidden" id="waiting">
+  <div class="card">
+    <p class="sub" id="wait-title">Waiting for an opponent…</p>
+    <div id="invite">
+      <div class="code" id="room-code">----</div>
+      <button id="share">Share invite link</button>
+      <p class="hint">Or have your friend enter the code.</p>
+    </div>
+    <button class="alt" id="cancel">Cancel</button>
+  </div>
+</div>
+
+<!-- Game Over -->
+<div class="overlay hidden" id="end">
+  <div class="card">
+    <div class="result" id="result"></div>
+    <div id="win-upload" style="display:none; margin-bottom:14px;">
+      <p class="hint" style="margin-bottom:6px;">Upload win to leaderboard (5 chars):</p>
+      <div class="join" style="margin-top:0;">
+        <input id="tag-input" class="tag-input" maxlength="5" placeholder="AAAAA" autocomplete="off" autocapitalize="characters">
+        <button id="upload-win">Save</button>
+      </div>
+      <div class="msg" id="upload-msg" style="color:var(--you);"></div>
+    </div>
+    <button id="rematch">Play again</button>
+    <button class="alt" id="menu-btn">Back to menu</button>
+    <p class="hint" id="end-hint"></p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const G = window.PongGame;
+  const W = G.W, H = G.H, PADDLE_W = G.PADDLE_W, PADDLE_H = G.PADDLE_H, INSET = G.INSET, BALL_R = G.BALL_R;
+  const HALF_PADDLE = PADDLE_H / 2;
+  const MAX_PADDLE_STEP = 900 * G.TICK; // matches server PADDLE_SPEED * TICK without snap jitter
+  const COLORS = { table: '#0f3b3a', line: '#e9f2ec', ball: '#ff9f1c', you: '#ffd23f', them: '#ff6b6b' };
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('c'), ctx = canvas.getContext('2d', { alpha: false });
+  const screens = {
+    menu: $('menu'), bot: $('bot-menu'), lb: $('lb-menu'),
+    waiting: $('waiting'), end: $('end'),
+  };
+
+  let ws = null, side = 0, inGame = false, mode = 'online'; // 'online' | 'bot'
+  let botDiff = 'medium', botGame = null, botAI = null, botAccum = 0, lastFrame = 0;
+  let lastSent = 0, lastY = -1, targetY = H / 2, roomCode = '', winSubmitted = false;
+  let isAdmin = false, autoTrack = false;
+  let state = { bx: W / 2, by: H / 2, p: [H / 2, H / 2], s: [0, 0], st: G.COUNT, cd: 0, w: -1 };
+  let dpr = 1, vw = 0, vh = 0, portrait = false, scale = 1, ox = 0, oy = 0;
+  const moveBuf = new Uint8Array(3);
+  const moveView = new DataView(moveBuf.buffer);
+  moveBuf[0] = 2;
+
+  const savedTag = localStorage.getItem('pong_tag') || '';
+  if (savedTag) $('tag-input').value = savedTag;
+
+  // ---------- Admin & Hack Menu ----------
+  function syncAdminUI() {
+    $('admin-code').classList.toggle('active', isAdmin);
+    $('admin-status').textContent = isAdmin ? 'ADMIN' : '';
+    $('hack-btn').style.display = (isAdmin && inGame) ? 'block' : 'none';
+    if (!isAdmin) {
+      autoTrack = false;
+      updateAutoTrackBtn();
+      $('hack-menu').classList.add('hidden');
+    }
+  }
+
+  function updateAutoTrackBtn() {
+    const btn = $('autotrack-toggle');
+    btn.textContent = `Auto Tracking: ${autoTrack ? 'ON' : 'OFF'}`;
+    btn.classList.toggle('on', autoTrack);
+  }
+
+  $('admin-code').addEventListener('input', () => {
+    const val = $('admin-code').value.trim().toLowerCase();
+    const onMainMenu = !screens.menu.classList.contains('hidden');
+
+    if (val === 'hsdxd') {
+      isAdmin = true;
+      syncAdminUI();
+    } else if (val === 'fries') {
+      isAdmin = false;
+      syncAdminUI();
+    } else if (onMainMenu && val.length > 0 && isAdmin) {
+      // Any different code entered back in the main menu revokes admin powers
+      isAdmin = false;
+      syncAdminUI();
+    }
+  });
+
+  $('hack-btn').onclick = () => {
+    if (!isAdmin || !inGame) return;
+    $('hack-menu').classList.remove('hidden');
+  };
+  $('hack-close').onclick = () => $('hack-menu').classList.add('hidden');
+  $('autotrack-toggle').onclick = () => {
+    if (!isAdmin) return;
+    autoTrack = !autoTrack;
+    updateAutoTrackBtn();
+    if (autoTrack) lastY = -1;
+  };
+
+  // ---------- Screens ----------
+  function show(name) {
+    for (const k in screens) screens[k].classList.toggle('hidden', k !== name);
+    $('hud').style.display = name === null ? 'flex' : 'none';
+    if (name !== null) {
+      $('big').style.display = 'none';
+      $('hack-btn').style.display = 'none';
+      $('hack-menu').classList.add('hidden');
+    }
+  }
+  function showGame() {
+    for (const k in screens) screens[k].classList.add('hidden');
+    $('hud').style.display = 'flex';
+    syncAdminUI();
+  }
+
+  // ---------- Leaderboard ----------
+  async function loadLeaderboard() {
+    $('lb-list').innerHTML = '<li><span class="hint">Loading...</span></li>';
+    try {
+      const res = await fetch('/api/leaderboard');
+      const data = await res.json();
+      if (!data.length) {
+        $('lb-list').innerHTML = '<li><span class="hint">No wins yet. Be the first!</span></li>';
+        return;
+      }
+      $('lb-list').innerHTML = data.map((row, i) =>
+        `<li><span class="lb-rank">#${i + 1}</span><span class="lb-name">${row.name}</span><span class="lb-wins">${row.wins} win${row.wins === 1 ? '' : 's'}</span></li>`
+      ).join('');
+    } catch {
+      $('lb-list').innerHTML = '<li><span class="hint">Could not load leaderboard.</span></li>';
+    }
+  }
+
+  $('lb-open').onclick = () => { show('lb'); loadLeaderboard(); };
+  $('lb-back').onclick = () => show('menu');
+
+  $('upload-win').onclick = async () => {
+    if (winSubmitted) return;
+    const tag = $('tag-input').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (tag.length !== 5) {
+      $('upload-msg').textContent = 'Enter exactly 5 letters/numbers.';
+      return;
+    }
+    localStorage.setItem('pong_tag', tag);
+    try {
+      const res = await fetch('/api/win', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: tag }),
+      });
+      if (res.ok) {
+        winSubmitted = true;
+        $('upload-win').disabled = true;
+        $('upload-msg').textContent = `Win saved for ${tag}!`;
+      } else {
+        $('upload-msg').textContent = 'Invalid name.';
+      }
+    } catch {
+      $('upload-msg').textContent = 'Failed to save win.';
+    }
+  };
+
+  // ---------- Networking (Binary + JSON) ----------
+  function connect(then) {
+    if (ws && ws.readyState === 1) return then();
+    if (ws && ws.readyState === 0) { ws.addEventListener('open', then, { once: true }); return; }
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.binaryType = 'arraybuffer';
+    ws.addEventListener('open', then, { once: true });
+    ws.addEventListener('message', onMessage);
+    ws.addEventListener('close', () => {
+      if (mode === 'online' && screens.menu.classList.contains('hidden')) {
+        inGame = false;
+        show('menu');
+        $('menu-msg').textContent = 'Connection lost. Try again.';
+      }
+    });
+    ws.addEventListener('error', () => { $('menu-msg').textContent = 'Could not reach server.'; });
+  }
+  function sendJSON(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+
+  function sendMove(y) {
+    const clamped = Math.max(HALF_PADDLE, Math.min(H - HALF_PADDLE, y));
+    targetY = clamped;
+    if (mode === 'bot') {
+      if (botGame) botGame.t[0] = clamped;
+      return;
+    }
+    if (ws && ws.readyState === 1) {
+      moveView.setUint16(1, (clamped * 10) | 0, true);
+      ws.send(moveBuf);
+    }
+  }
+
+  function onMessage(ev) {
+    if (ev.data instanceof ArrayBuffer) {
+      if (mode !== 'online') return;
+      const v = new DataView(ev.data);
+      if (v.getUint8(0) !== 1) return;
+      state.st = v.getUint8(1);
+      state.s[0] = v.getUint8(2);
+      state.s[1] = v.getUint8(3);
+      const cw = v.getInt8(4);
+      if (state.st === G.OVER) state.w = cw; else state.cd = cw;
+      state.bx = v.getInt16(8, true) / 10;
+      state.by = v.getInt16(10, true) / 10;
+      const srvP0 = v.getInt16(12, true) / 10;
+      const srvP1 = v.getInt16(14, true) / 10;
+      // Opponent paddle updates directly; own paddle is smoothly stepped in draw() to prevent shake
+      state.p[1 - side] = side === 0 ? srvP1 : srvP0;
+      const ownSrv = side === 0 ? srvP0 : srvP1;
+      if (Math.abs(state.p[side] - ownSrv) > 25) state.p[side] = ownSrv;
+      updateHud();
+      return;
+    }
+
+    const m = JSON.parse(ev.data);
+    switch (m.t) {
+      case 'wait':
+        $('invite').style.display = m.quick ? 'none' : 'block';
+        $('wait-title').textContent = m.quick ? 'Looking for an opponent…' : 'Waiting for your friend…';
+        $('room-code').textContent = m.code;
+        roomCode = m.code;
+        show('waiting');
+        break;
+      case 'start':
+        mode = 'online'; side = m.side; inGame = true; lastY = -1;
+        targetY = H / 2; state.p[0] = H / 2; state.p[1] = H / 2;
+        showGame(); resize();
+        break;
+      case 'left':
+        inGame = false;
+        $('result').textContent = 'Opponent left';
+        $('result').style.color = COLORS.ink;
+        $('rematch').style.display = 'none';
+        $('win-upload').style.display = 'none';
+        $('end-hint').textContent = '';
+        show('end');
+        break;
+      case 'rematch_asked': $('end-hint').textContent = 'Your opponent wants a rematch.'; break;
+      case 'error': $('menu-msg').textContent = m.msg; show('menu'); break;
+    }
+  }
+
+  function updateHud() {
+    $('s-you').textContent = state.s[side];
+    $('s-them').textContent = state.s[1 - side];
+    const big = $('big');
+    if (state.st === G.COUNT) {
+      big.style.display = 'flex';
+      big.textContent = state.cd > 0 ? Math.ceil(state.cd) : '';
+    } else {
+      big.style.display = 'none';
+    }
+    if (state.st === G.OVER && inGame) {
+      inGame = false;
+      const won = state.w === side;
+      winSubmitted = false;
+      $('upload-win').disabled = false;
+      $('upload-msg').textContent = '';
+      $('result').textContent = won ? 'You win!' : 'You lose';
+      $('result').style.color = won ? COLORS.you : COLORS.them;
+      $('win-upload').style.display = won ? 'block' : 'none';
+      $('rematch').style.display = 'block';
+      $('rematch').disabled = false;
+      $('rematch').textContent = 'Play again';
+      $('end-hint').textContent = '';
+      setTimeout(() => show('end'), 500);
+    }
+  }
+
+  // ---------- Bot Mode ----------
+  function startBot(diff) {
+    mode = 'bot'; botDiff = diff; side = 0; inGame = true; lastY = -1;
+    targetY = H / 2;
+    botGame = G.create();
+    botAI = G.createBot(diff);
+    G.start(botGame);
+    botAccum = 0; lastFrame = performance.now();
+    showGame(); resize();
+  }
+
+  $('bot-open').onclick = () => show('bot');
+  $('bot-back').onclick = () => show('menu');
+  document.querySelectorAll('#bot-menu [data-diff]').forEach((btn) => {
+    btn.onclick = () => startBot(btn.dataset.diff);
+  });
+
+  // ---------- Menu buttons ----------
+  $('quick').onclick = () => { mode = 'online'; $('menu-msg').textContent = ''; connect(() => sendJSON({ t: 'quick' })); };
+  $('create').onclick = () => { mode = 'online'; $('menu-msg').textContent = ''; connect(() => sendJSON({ t: 'create' })); };
+  $('join').onclick = joinFromInput;
+  $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinFromInput(); });
+  function joinFromInput() {
+    const code = $('code').value.trim();
+    if (code.length < 4) { $('menu-msg').textContent = 'Enter the 4-letter code.'; return; }
+    mode = 'online'; $('menu-msg').textContent = '';
+    connect(() => sendJSON({ t: 'join', code }));
+  }
+  $('cancel').onclick = () => { sendJSON({ t: 'leave' }); show('menu'); history.replaceState(null, '', location.pathname); };
+  $('menu-btn').onclick = () => { if (mode === 'online') sendJSON({ t: 'leave' }); inGame = false; show('menu'); };
+  $('rematch').onclick = () => {
+    if (mode === 'bot') { startBot(botDiff); return; }
+    sendJSON({ t: 'rematch' });
+    $('rematch').disabled = true; $('rematch').textContent = 'Waiting for opponent…';
+  };
+  $('share').onclick = async () => {
+    const url = `${location.origin}/?room=${roomCode}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Pong', text: 'Play Pong with me!', url });
+      else { await navigator.clipboard.writeText(url); $('share').textContent = 'Link copied!'; setTimeout(() => $('share').textContent = 'Share invite link', 1500); }
+    } catch (_) {}
+  };
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('room')) {
+    $('code').value = params.get('room').toUpperCase().slice(0, 4);
+    history.replaceState(null, '', location.pathname);
+    $('menu-msg').style.color = '#f4fbf6';
+    $('menu-msg').textContent = 'Joining your friend…';
+    setTimeout(joinFromInput, 100);
+  }
+
+  // ---------- Rendering & Smooth Paddle Step ----------
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    vw = window.innerWidth; vh = window.innerHeight;
+    canvas.width = vw * dpr; canvas.height = vh * dpr;
+    portrait = vh > vw;
+    const topPad = 56;
+    if (portrait) {
+      scale = Math.min(vw / H, (vh - topPad) / W);
+      ox = (vw - H * scale) / 2; oy = topPad + (vh - topPad - W * scale) / 2;
+    } else {
+      scale = Math.min(vw / W, (vh - topPad) / H);
+      ox = (vw - W * scale) / 2; oy = topPad + (vh - topPad - H * scale) / 2;
+    }
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 100));
+  resize();
+
+  function applyTransform() {
+    const s = scale * dpr, x = ox * dpr, y = oy * dpr;
+    if (!portrait) ctx.setTransform(s, 0, 0, s, x, y);
+    else if (side === 0) ctx.setTransform(0, -s, s, 0, x, y + W * s);
+    else ctx.setTransform(0, s, -s, 0, x + H * s, y);
+  }
+
+  function stepOwnPaddleSmooth() {
+    const diff = targetY - state.p[side];
+    if (Math.abs(diff) <= MAX_PADDLE_STEP) state.p[side] = targetY;
+    else state.p[side] += diff > 0 ? MAX_PADDLE_STEP : -MAX_PADDLE_STEP;
+  }
+
+  function draw(now) {
+    if (!lastFrame) lastFrame = now || performance.now();
+    const currentNow = now || performance.now();
+
+    if (inGame && isAdmin && autoTrack) {
+      const trackY = mode === 'bot' && botGame ? botGame.by : state.by;
+      const sendNow = performance.now();
+      if (Math.abs(trackY - lastY) > 1 && (mode === 'bot' || sendNow - lastSent > 16)) {
+        sendMove(trackY);
+        lastSent = sendNow;
+        lastY = trackY;
+      }
+    }
+
+    if (mode === 'bot' && inGame && botGame) {
+      const dt = Math.min((currentNow - lastFrame) / 1000, 0.05);
+      lastFrame = currentNow;
+      botAccum += dt;
+      while (botAccum >= G.TICK) {
+        G.botUpdate(botAI, botGame, 1, G.TICK);
+        G.step(botGame);
+        botAccum -= G.TICK;
+      }
+      state.bx = botGame.bx; state.by = botGame.by;
+      state.p[0] = botGame.p[0]; state.p[1] = botGame.p[1];
+      state.s[0] = botGame.s[0]; state.s[1] = botGame.s[1];
+      state.st = botGame.status; state.cd = botGame.cd; state.w = botGame.winner;
+      updateHud();
+    } else {
+      lastFrame = currentNow;
+      if (mode === 'online' && inGame) stepOwnPaddleSmooth();
+    }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = COLORS.table;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    applyTransform();
+
+    ctx.fillStyle = '#134744';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = COLORS.line; ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+    ctx.globalAlpha = 0.55; ctx.lineWidth = 3; ctx.setLineDash([16, 14]);
+    ctx.beginPath(); ctx.moveTo(W / 2, 0); ctx.lineTo(W / 2, H); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+
+    const pad = (idx, x) => {
+      ctx.fillStyle = idx === side ? COLORS.you : COLORS.them;
+      const y = state.p[idx] - PADDLE_H / 2;
+      ctx.fillRect(x, y, PADDLE_W, PADDLE_H);
+    };
+    pad(0, INSET);
+    pad(1, W - INSET - PADDLE_W);
+
+    ctx.fillStyle = COLORS.ball;
+    ctx.beginPath(); ctx.arc(state.bx, state.by, BALL_R, 0, Math.PI * 2); ctx.fill();
+
+    requestAnimationFrame(draw);
+  }
+  requestAnimationFrame(draw);
+
+  // ---------- Input ----------
+  function pointerToLogicalY(e) {
+    if (!portrait) return (e.clientY - oy) / scale;
+    const a = (e.clientX - ox) / scale;
+    return side === 0 ? a : H - a;
+  }
+  function onPointer(e) {
+    if (!inGame || autoTrack) return;
+    e.preventDefault();
+    const y = Math.max(0, Math.min(H, pointerToLogicalY(e)));
+    const now = performance.now();
+    if (mode === 'bot' || (now - lastSent > 16 && Math.abs(y - lastY) > 1)) {
+      sendMove(y); lastSent = now; lastY = y;
+    }
+  }
+  canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); onPointer(e); });
+  canvas.addEventListener('pointermove', onPointer);
+
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === $('admin-code') || document.activeElement === $('code') || document.activeElement === $('tag-input')) return;
+    keys[e.key] = true;
+  });
+  window.addEventListener('keyup', (e) => { keys[e.key] = false; });
+  setInterval(() => {
+    if (!inGame || autoTrack) return;
+    const up = keys.ArrowUp || keys.w, down = keys.ArrowDown || keys.s;
+    if (up || down) {
+      const cur = lastY >= 0 ? lastY : state.p[side];
+      const y = Math.max(0, Math.min(H, cur + (down ? 14 : -14)));
+      lastY = y; sendMove(y);
+    }
+  }, 16);
+
+  document.addEventListener('touchmove', (e) => { if (inGame) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+})();
+</script>
+</body>
+</html>
